@@ -113,10 +113,11 @@ public class PgDumpLoader { //NOPMD
             "^DELETE[\\s]+FROM[\\s]+.*$",
             Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
     /**
-     * Pattern for testing whether it is CREATE TRIGGER statement.
+     * Pattern for testing whether it is CREATE [OR REPLACE] [CONSTRAINT] TRIGGER statement.
+     * Handles PG 14+ CREATE OR REPLACE TRIGGER syntax.
      */
     private static final Pattern PATTERN_CREATE_TRIGGER = Pattern.compile(
-            "^CREATE[\\s]+TRIGGER[\\s]+.*$",
+            "^CREATE[\\s]+(?:OR[\\s]+REPLACE[\\s]+)?(?:CONSTRAINT[\\s]+)?TRIGGER[\\s]+.*$",
             Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
     /**
      * Pattern for testing whether it is CREATE FUNCTION or CREATE OR REPLACE

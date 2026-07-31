@@ -264,6 +264,7 @@ public class PgDiffTables {
                         + column.getFullDefinition(arguments.isAddDefaults()));
                                 
                 if (arguments.isAddDefaults() && !column.getNullValue()
+                        && !column.isGeneratedColumn()
                         && (column.getDefaultValue() == null
                         || column.getDefaultValue().isEmpty())) {
                     dropDefaultsColumns.add(column);

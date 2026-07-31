@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>apgdiff &mdash; PostgreSQL Schema Diff</title>
+<style>
+  :root {
+    --pg-blue:#336791; --pg-dark:#1a3a52; --bg:#f4f6f8; --card:#fff;
+    --border:#d0d7de; --text:#24292f; --sub:#57606a; --green:#1a7f37;
+    --red:#cf222e; --radius:8px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+       background:var(--bg);color:var(--text);min-height:100vh}
+  header{background:var(--pg-dark);color:#fff;padding:14px 24px;
+         display:flex;align-items:center;gap:12px;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+  header h1{font-size:1.3rem;font-weight:600}
+  header span{font-size:.85rem;opacity:.7}
+  .pg-badge{background:var(--pg-blue);color:#fff;font-size:.7rem;
+             padding:2px 8px;border-radius:20px;font-weight:600}
+  main{max-width:1400px;margin:0 auto;padding:20px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+  @media(max-width:900px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);
+        overflow:hidden}
+  .card-header{background:var(--pg-blue);color:#fff;padding:10px 16px;
+               font-weight:600;font-size:.9rem;display:flex;align-items:center;gap:8px}
+  .card-header .badge{background:rgba(255,255,255,.2);font-size:.75rem;
+                      padding:2px 8px;border-radius:20px}
+  .card-body{padding:16px}
+  .drop-zone{border:2px dashed var(--border);border-radius:6px;padding:28px;
+             text-align:center;cursor:pointer;transition:all .2s;
+             background:#fafbfc;color:var(--sub);font-size:.9rem}
+  .drop-zone:hover,.drop-zone.drag-over{border-color:var(--pg-blue);
+             background:#f0f6ff;color:var(--pg-blue)}
+  .drop-zone svg{display:block;margin:0 auto 8px}
+  .drop-zone.has-file{border-color:var(--green);background:#f0fdf4;color:var(--green)}
+  .file-input{display:none}
+  textarea.sql-area{width:100%;height:200px;margin-top:10px;padding:10px;
+                    font-family:monospace;font-size:.8rem;border:1px solid var(--border);
+                    border-radius:6px;resize:vertical;background:#f8f9fa}
+  .options{display:flex;flex-wrap:wrap;gap:10px 20px;padding:14px 16px;
+           border-top:1px solid var(--border);background:#fafbfc}
+  .opt-label{display:flex;align-items:center;gap:6px;font-size:.85rem;
+             cursor:pointer;user-select:none}
+  .opt-label input{accent-color:var(--pg-blue)}
+  .actions{display:flex;gap:12px;align-items:center;margin-bottom:16px}
+  .btn{padding:10px 24px;border:none;border-radius:var(--radius);cursor:pointer;
+       font-size:.9rem;font-weight:600;transition:opacity .2s}
+  .btn:hover{opacity:.85}
+  .btn-primary{background:var(--pg-blue);color:#fff}
+  .btn-secondary{background:#eaf0f6;color:var(--pg-blue);border:1px solid var(--pg-blue)}
+  .btn-green{background:var(--green);color:#fff}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .status{font-size:.85rem;color:var(--sub)}
+  .status.ok{color:var(--green)}
+  .status.err{color:var(--red)}
+  #result-card{display:none}
+  .result-header{display:flex;justify-content:space-between;align-items:center;
+                 padding:10px 16px;border-bottom:1px solid var(--border);
+                 background:var(--pg-dark)}
+  .result-header span{color:#fff;font-weight:600;font-size:.9rem}
+  .result-actions{display:flex;gap:8px}
+  #diff-out{width:100%;min-height:300px;max-height:60vh;padding:14px;
+             font-family:monospace;font-size:.8rem;white-space:pre;
+             overflow:auto;background:#0d1117;color:#e6edf3;
+             border:none;resize:vertical;display:block}
+  .spinner{display:inline-block;width:18px;height:18px;
+           border:3px solid rgba(255,255,255,.3);border-top-color:#fff;
+           border-radius:50%;animation:spin .7s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .empty-hint{padding:40px;text-align:center;color:var(--sub);font-size:.9rem}
+</style>
+</head>
+<body>
+<header>
+  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2">
+    <ellipse cx="12" cy="5" rx="9" ry="3"/>
+    <path d="M3 5v6c0 1.66 4.03 3 9 3s9-1.34 9-3V5"/>
+    <path d="M3 11v6c0 1.66 4.03 3 9 3s9-1.34 9-3v-6"/>
+  </svg>
+  <h1>apgdiff</h1>
+  <span>PostgreSQL Schema Diff</span>
+  <span class="pg-badge">PG 8&ndash;18+</span>
+</header>
+<main>
+  <div class="grid">
+    <!-- PROD (old) -->
+    <div class="card">
+      <div class="card-header">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="#fff">
+          <path d="M8 0C3.58 0 0 1.79 0 4v8c0 2.21 3.58 4 8 4s8-1.79 8-4V4c0-2.21-3.58-4-8-4z"/>
+        </svg>
+        Production Schema
+        <span class="badge">old / base</span>
+      </div>
+      <div class="card-body">
+        <div class="drop-zone" id="drop-prod" onclick="document.getElementById('file-prod').click()">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
+            <polyline points="17 8 12 3 7 8"/>
+            <line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
+          <div id="prod-hint">Click or drag &amp; drop <strong>prod.sql</strong></div>
+        </div>
+        <input type="file" id="file-prod" class="file-input" accept=".sql,.txt">
+        <textarea class="sql-area" id="sql-prod" placeholder="Or paste your production SQL here..."></textarea>
+      </div>
+    </div>
+    <!-- LOCAL (new) -->
+    <div class="card">
+      <div class="card-header" style="background:#2e7d32">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="#fff">
+          <path d="M8 0C3.58 0 0 1.79 0 4v8c0 2.21 3.58 4 8 4s8-1.79 8-4V4c0-2.21-3.58-4-8-4z"/>
+        </svg>
+        Local / Target Schema
+        <span class="badge">new / target</span>
+      </div>
+      <div class="card-body">
+        <div class="drop-zone" id="drop-local" onclick="document.getElementById('file-local').click()">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
+            <polyline points="17 8 12 3 7 8"/>
+            <line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
+          <div id="local-hint">Click or drag &amp; drop <strong>local.sql</strong></div>
+        </div>
+        <input type="file" id="file-local" class="file-input" accept=".sql,.txt">
+        <textarea class="sql-area" id="sql-local" placeholder="Or paste your local/target SQL here..."></textarea>
+      </div>
+    </div>
+  </div>
+
+  <!-- Options -->
+  <div class="card" style="margin-bottom:16px">
+    <div class="card-header" style="background:#5a6474">Options</div>
+    <div class="options">
+      <label class="opt-label"><input type="checkbox" id="opt-transaction"> Wrap in transaction</label>
+      <label class="opt-label"><input type="checkbox" id="opt-defaults"> Add defaults for NOT NULL</label>
+      <label class="opt-label"><input type="checkbox" id="opt-ignore-schema"> Ignore schema creation</label>
+      <label class="opt-label"><input type="checkbox" id="opt-ignore-fn-ws"> Ignore function whitespace</label>
+      <label class="opt-label"><input type="checkbox" id="opt-ignore-start"> Ignore SEQUENCE START WITH</label>
+      <label class="opt-label"><input type="checkbox" id="opt-if-exists"> Use IF EXISTS / IF NOT EXISTS</label>
+    </div>
+  </div>
+
+  <!-- Actions -->
+  <div class="actions">
+    <button class="btn btn-primary" id="btn-diff" onclick="runDiff()">
+      Generate Diff
+    </button>
+    <button class="btn btn-secondary" onclick="clearAll()">Clear</button>
+    <span class="status" id="status-msg"></span>
+  </div>
+
+  <!-- Result -->
+  <div class="card" id="result-card">
+    <div class="result-header">
+      <span id="result-title">diff.sql</span>
+      <div class="result-actions">
+        <button class="btn btn-secondary" style="padding:6px 14px;font-size:.8rem" onclick="copyDiff()">Copy</button>
+        <button class="btn btn-green" style="padding:6px 14px;font-size:.8rem" onclick="downloadDiff()">Download diff.sql</button>
+      </div>
+    </div>
+    <textarea id="diff-out" readonly></textarea>
+  </div>
+  <div class="empty-hint" id="empty-hint">Fill in both schemas above and click <strong>Generate Diff</strong>.</div>
+</main>
+
+<script>
+function setupDrop(dropId, fileId, hintId, areaId) {
+  const drop = document.getElementById(dropId);
+  const input = document.getElementById(fileId);
+  const hint = document.getElementById(hintId);
+  const area = document.getElementById(areaId);
+
+  input.addEventListener('change', e => loadFile(e.target.files[0], drop, hint, area));
+
+  drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('drag-over'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('drag-over'));
+  drop.addEventListener('drop', e => {
+    e.preventDefault();
+    drop.classList.remove('drag-over');
+    loadFile(e.dataTransfer.files[0], drop, hint, area);
+  });
+}
+
+function loadFile(file, drop, hint, area) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => { area.value = e.target.result; };
+  reader.readAsText(file);
+  drop.classList.add('has-file');
+  hint.innerHTML = '&#10003; ' + file.name + ' (' + formatSize(file.size) + ')';
+}
+
+function formatSize(n) {
+  return n > 1048576 ? (n/1048576).toFixed(1)+'MB' : n > 1024 ? (n/1024).toFixed(1)+'KB' : n+'B';
+}
+
+setupDrop('drop-prod',  'file-prod',  'prod-hint',  'sql-prod');
+setupDrop('drop-local', 'file-local', 'local-hint', 'sql-local');
+
+async function runDiff() {
+  const prod  = document.getElementById('sql-prod').value.trim();
+  const local = document.getElementById('sql-local').value.trim();
+  const status = document.getElementById('status-msg');
+  const btn    = document.getElementById('btn-diff');
+
+  if (!prod)  { showStatus('Please provide the production SQL.', 'err'); return; }
+  if (!local) { showStatus('Please provide the local SQL.', 'err'); return; }
+
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Generating...';
+  showStatus('Processing...', '');
+
+  const payload = {
+    prod:  prod,
+    local: local,
+    addTransaction:          document.getElementById('opt-transaction').checked,
+    addDefaults:             document.getElementById('opt-defaults').checked,
+    ignoreSchemaCreation:    document.getElementById('opt-ignore-schema').checked,
+    ignoreFunctionWhitespace:document.getElementById('opt-ignore-fn-ws').checked,
+    ignoreStartWith:         document.getElementById('opt-ignore-start').checked,
+    dropIfExists:            document.getElementById('opt-if-exists').checked
+  };
+
+  try {
+    const resp = await fetch('/api/diff', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload)
+    });
+    const text = await resp.text();
+    if (!resp.ok) { showStatus('Error: ' + text, 'err'); return; }
+
+    const lines = text.trim().split('\n').length;
+    document.getElementById('diff-out').value = text;
+    document.getElementById('result-card').style.display = 'block';
+    document.getElementById('empty-hint').style.display = 'none';
+    document.getElementById('result-title').textContent =
+      'diff.sql  (' + lines + ' lines)';
+    document.getElementById('result-card').scrollIntoView({behavior:'smooth'});
+
+    if (!text.trim()) {
+      showStatus('No differences found — schemas are identical.', 'ok');
+    } else {
+      showStatus('Diff generated. ' + lines + ' lines.', 'ok');
+    }
+  } catch (err) {
+    showStatus('Network error: ' + err.message, 'err');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Generate Diff';
+  }
+}
+
+function showStatus(msg, cls) {
+  const el = document.getElementById('status-msg');
+  el.textContent = msg;
+  el.className = 'status ' + cls;
+}
+
+function copyDiff() {
+  const ta = document.getElementById('diff-out');
+  navigator.clipboard.writeText(ta.value).then(() => showStatus('Copied to clipboard!', 'ok'));
+}
+
+function downloadDiff() {
+  const text = document.getElementById('diff-out').value;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], {type:'text/plain'}));
+  a.download = 'diff.sql';
+  a.click();
+}
+
+function clearAll() {
+  ['sql-prod','sql-local'].forEach(id => document.getElementById(id).value='');
+  ['drop-prod','drop-local'].forEach(id => document.getElementById(id).classList.remove('has-file'));
+  document.getElementById('prod-hint').innerHTML = 'Click or drag &amp; drop <strong>prod.sql</strong>';
+  document.getElementById('local-hint').innerHTML = 'Click or drag &amp; drop <strong>local.sql</strong>';
+  document.getElementById('result-card').style.display='none';
+  document.getElementById('empty-hint').style.display='';
+  document.getElementById('diff-out').value='';
+  showStatus('','');
+}
+</script>
+</body>
+</html>

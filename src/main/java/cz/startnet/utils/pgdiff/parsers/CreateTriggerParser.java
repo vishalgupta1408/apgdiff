@@ -26,7 +26,10 @@ public class CreateTriggerParser {
     public static void parse(final PgDatabase database,
             final String statement, final boolean ignoreSlonyTriggers) {
         final Parser parser = new Parser(statement);
-        parser.expect("CREATE", "TRIGGER");
+        parser.expect("CREATE");
+        parser.expectOptional("OR", "REPLACE");
+        parser.expectOptional("CONSTRAINT");
+        parser.expect("TRIGGER");
 
         final String triggerName = parser.parseIdentifier();
         final String objectName = ParserUtils.getObjectName(triggerName);

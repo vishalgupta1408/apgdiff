@@ -5,6 +5,7 @@
  */
 package cz.startnet.utils.pgdiff;
 
+import cz.startnet.utils.pgdiff.web.WebServer;
 import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
 import java.io.UnsupportedEncodingException;
@@ -32,12 +33,20 @@ public class Main {
         final PgDiffArguments arguments = new PgDiffArguments();
 
         if (arguments.parse(writer, args)) {
-            @SuppressWarnings("UseOfSystemOutOrSystemErr")
-            final PrintWriter encodedWriter = new PrintWriter(
-                    new OutputStreamWriter(
-                    System.out, arguments.getOutCharsetName()));
-            PgDiff.createDiff(encodedWriter, arguments);
-            encodedWriter.close();
+            if (arguments.isWebServer()) {
+                try {
+                    new WebServer(arguments.getPort()).start();
+                } catch (final Exception ex) {
+                    writer.println("Failed to start web server: " + ex.getMessage());
+                }
+            } else {
+                @SuppressWarnings("UseOfSystemOutOrSystemErr")
+                final PrintWriter encodedWriter = new PrintWriter(
+                        new OutputStreamWriter(
+                        System.out, arguments.getOutCharsetName()));
+                PgDiff.createDiff(encodedWriter, arguments);
+                encodedWriter.close();
+            }
         }
 
         writer.close();

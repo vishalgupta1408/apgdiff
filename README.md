@@ -9,7 +9,31 @@ fordfrog@fordfrog.com.
 
 This repo is mainly unmaintained. But if you found a bug and create a pull request chances are good that it will be merged.
 
+## Usage
+
+### Command-line (diff mode)
+```bash
+java -jar apgdiff-3.0.0.jar old_schema.sql new_schema.sql
+```
+
+### Embedded web UI
+```bash
+java -jar apgdiff-3.0.0.jar --web-server --port 8080
+```
+Opens a browser-based UI at `http://localhost:8080/` where you can paste or upload two schema dump files, choose diff options, and download the resulting SQL.
+
 ## Changelog
+
+### Version 3.0.0
+
+#### New Features
+* Embedded web server UI — start with `--web-server [--port N]` to get a browser-based diff tool (Vishal Gupta)
+
+#### Fixes
+* Fix `GENERATED ALWAYS AS (...) STORED` and `GENERATED AS IDENTITY` columns incorrectly receiving a `DEFAULT` value when `--add-defaults` is used — PG 12+/10+ (Vishal Gupta)
+* Fix `CREATE OR REPLACE TRIGGER` and `CREATE CONSTRAINT TRIGGER` not being recognised or parsed — PG 14+ (Vishal Gupta)
+* Thread-safety: `--drop-if-exists` flag is now per-request when running in web-server mode (Vishal Gupta)
+* `--port` argument now validates the value and reports a clear error on invalid input (Vishal Gupta)
 
 ### Version 2.7.0
 

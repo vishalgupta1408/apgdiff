@@ -35,6 +35,18 @@ public class PgColumn {
     private static final Pattern PATTERN_DEFAULT = Pattern.compile(
             "^(.+)[\\s]+DEFAULT[\\s]+(.+)$", Pattern.CASE_INSENSITIVE);
     /**
+     * Pattern for detecting GENERATED ALWAYS AS (expr) STORED columns (PG 12+).
+     */
+    private static final Pattern PATTERN_GENERATED_STORED = Pattern.compile(
+            ".*\\bGENERATED\\s+ALWAYS\\s+AS\\s*\\(.*\\)\\s+STORED\\s*$",
+            Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    /**
+     * Pattern for detecting GENERATED AS IDENTITY columns (PG 10+).
+     */
+    private static final Pattern PATTERN_GENERATED_IDENTITY = Pattern.compile(
+            ".*\\bGENERATED\\s+(?:ALWAYS|BY\\s+DEFAULT)\\s+AS\\s+IDENTITY.*",
+            Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    /**
      * Specific statistics value.
      */
     private Integer statistics;
@@ -131,16 +143,20 @@ public class PgColumn {
         sbDefinition.append(PgDiffUtils.getQuotedName(name));
         sbDefinition.append(' ');
         sbDefinition.append(type);
-        
-        if (defaultValue != null && !defaultValue.isEmpty()) {
-            sbDefinition.append(" DEFAULT ");
-            sbDefinition.append(defaultValue);
-        } else if (!nullValue && addDefaults) {
-            final String defaultColValue = PgColumnUtils.getDefaultValue(type);
 
-            if (defaultColValue != null) {
+        final boolean isGenerated = isGeneratedStoredColumn() || isGeneratedIdentityColumn();
+
+        if (!isGenerated) {
+            if (defaultValue != null && !defaultValue.isEmpty()) {
                 sbDefinition.append(" DEFAULT ");
-                sbDefinition.append(defaultColValue);
+                sbDefinition.append(defaultValue);
+            } else if (!nullValue && addDefaults) {
+                final String defaultColValue = PgColumnUtils.getDefaultValue(type);
+
+                if (defaultColValue != null) {
+                    sbDefinition.append(" DEFAULT ");
+                    sbDefinition.append(defaultColValue);
+                }
             }
         }
 
@@ -149,6 +165,20 @@ public class PgColumn {
         }
 
         return sbDefinition.toString();
+    }
+
+    public boolean isGeneratedColumn() {
+        return type != null
+                && (PATTERN_GENERATED_STORED.matcher(type).matches()
+                    || PATTERN_GENERATED_IDENTITY.matcher(type).matches());
+    }
+
+    private boolean isGeneratedStoredColumn() {
+        return type != null && PATTERN_GENERATED_STORED.matcher(type).matches();
+    }
+
+    private boolean isGeneratedIdentityColumn() {
+        return type != null && PATTERN_GENERATED_IDENTITY.matcher(type).matches();
     }
 
     /**

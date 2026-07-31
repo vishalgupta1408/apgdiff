@@ -1,0 +1,4 @@
+CREATE TRIGGER trg_audit
+	AFTER INSERT OR UPDATE ON orders
+	FOR EACH ROW
+	EXECUTE PROCEDURE public.fn_audit();

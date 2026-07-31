@@ -282,6 +282,10 @@ public class PgDiffTest {
                   , {"add_trigger_function_postgres12", false, false, false, false}
                     // Test create trigger with referencing tables
                   , {"add_trigger_with_referencing_tables", false, false, false, false}
+                    // Test PG 14+ CREATE OR REPLACE TRIGGER parsing
+                  , {"create_or_replace_trigger_pg14", false, false, false, false}
+                    // Test that GENERATED ALWAYS AS STORED columns do not get a DEFAULT added
+                  , {"add_generated_stored_column", true, false, false, false}
                 });
     }
     /**

@@ -73,6 +73,14 @@ public class PgDiffArguments {
      * Drop If Exists and Create If Exists where possible
      */
     private boolean useIfExists;
+    /**
+     * Whether to start the embedded web server UI.
+     */
+    private boolean webServer;
+    /**
+     * Port for the embedded web server (default 8080).
+     */
+    private int port = 8080;
 
     /**
      * Setter for {@link #addDefaults}.
@@ -234,7 +242,16 @@ public class PgDiffArguments {
         boolean success = true;
         final int argsLength;
 
-        if (args.length >= 2) {
+        // In web-server mode there are no file arguments at the end,
+        // so process all args. Otherwise reserve the last two for file paths.
+        boolean hasWebServer = false;
+        for (final String arg : args) {
+            if ("--web-server".equals(arg)) { hasWebServer = true; break; }
+        }
+
+        if (hasWebServer) {
+            argsLength = args.length;
+        } else if (args.length >= 2) {
             argsLength = args.length - 2;
         } else {
             argsLength = args.length;
@@ -267,6 +284,28 @@ public class PgDiffArguments {
                 setVersion(true);
             } else if ("--drop-if-exists".equals(args[i])) {
                PgDiffUtils.setUseExists(true);
+            } else if ("--web-server".equals(args[i])) {
+                setWebServer(true);
+            } else if ("--port".equals(args[i])) {
+                if (i + 1 >= args.length) {
+                    writer.println("Option --port requires a value.");
+                    success = false;
+                    break;
+                }
+                try {
+                    final int p = Integer.parseInt(args[i + 1]);
+                    if (p < 1 || p > 65535) {
+                        writer.println("Port must be between 1 and 65535.");
+                        success = false;
+                        break;
+                    }
+                    setPort(p);
+                } catch (final NumberFormatException ex) {
+                    writer.println("Invalid port value: " + args[i + 1]);
+                    success = false;
+                    break;
+                }
+                i++;
             } else {
                 writer.print(Resources.getString("ErrorUnknownOption"));
                 writer.print(": ");
@@ -283,6 +322,8 @@ public class PgDiffArguments {
         } else if (args.length == 1 && isListCharsets()) {
             listCharsets(writer);
             success = false;
+        } else if (isWebServer()) {
+            // web server mode: no dump files required
         } else if (args.length < 2) {
             printUsage(writer);
             success = false;
@@ -416,5 +457,21 @@ public class PgDiffArguments {
      */
     public void setIgnoreSchemaCreation(final boolean ignoreSchemaCreation) {
         this.ignoreSchemaCreation = ignoreSchemaCreation;
+    }
+
+    public boolean isWebServer() {
+        return webServer;
+    }
+
+    public void setWebServer(final boolean webServer) {
+        this.webServer = webServer;
+    }
+
+    public int getPort() {
+        return port;
+    }
+
+    public void setPort(final int port) {
+        this.port = port;
     }
 }

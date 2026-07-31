@@ -477,9 +477,10 @@ public class PgDiffUtils {
         "ZONE"};
     
      /**
-     * Determine if use CREATE IF NOT EXISTS OR DROP IF EXISTS where is possible
+     * Determine if use CREATE IF NOT EXISTS OR DROP IF EXISTS where is possible.
+     * ThreadLocal so concurrent web-server requests do not interfere with each other.
      */
-    private static boolean useIfExists;
+    private static final ThreadLocal<Boolean> useIfExists = ThreadLocal.withInitial(() -> false);
 
     /**
      * If name contains only lower case characters and digits and is not
@@ -541,12 +542,12 @@ public class PgDiffUtils {
      */
     public static String getDropIfExists() {
 
-        if (useIfExists) {
+        if (useIfExists.get()) {
             return "IF EXISTS ";
         }
         return "";
     }
-    
+
      /**
      * IF useIfExists is true return IF NOT EXISTS
      *
@@ -555,7 +556,7 @@ public class PgDiffUtils {
      */
     public static String getCreateIfNotExists() {
 
-        if (useIfExists) {
+        if (useIfExists.get()) {
             return "IF NOT EXISTS ";
         }
         return "";
@@ -563,7 +564,7 @@ public class PgDiffUtils {
 
     public static void setUseExists(final boolean useExists) {
 
-        useIfExists = useExists;
+        useIfExists.set(useExists);
     }
 
     /**
